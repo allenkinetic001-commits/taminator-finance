@@ -1426,8 +1426,8 @@ components:
       maxLength: 2048
     Username:
       type: string
-      pattern: ^[a-z0-9-]+$
-      maxLength: 64
+      pattern: ^[a-zA-Z0-9 ._-]+$
+      maxLength: 63
     UsernameObject:
       type: object
       additionalProperties: false

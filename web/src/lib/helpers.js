@@ -86,7 +86,8 @@ export function isValidEmail(email) {
 }
 
 export function isValidUsername(username) {
-  return /^[a-z0-9-]{1,63}$/.test(username);
+  const trimmed = typeof username === 'string' ? username.trim().replace(/\s+/g, ' ') : '';
+  return /^[a-zA-Z0-9 ._-]{1,63}$/.test(trimmed);
 }
 
 export function registerProtocolHandler(crypto, account) {

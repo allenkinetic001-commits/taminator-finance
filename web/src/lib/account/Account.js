@@ -404,17 +404,21 @@ export default class Account extends EventEmitter {
     const detailsKey = this.#clientStorage.getDetailsKey();
     const serverUserInfo = this.#details.get('userInfo') || { username: '', email: '' };
     const localUserInfo = this.#clientStorage.getUserInfo(detailsKey);
-    if (!serverUserInfo.username && localUserInfo?.username) {
-      this.#details.set('userInfo', {
-        username: localUserInfo.username,
+    if ((!serverUserInfo.username && localUserInfo?.username) || (!serverUserInfo.email && localUserInfo?.email)) {
+      const mergedUserInfo = {
+        username: serverUserInfo.username || localUserInfo.username || '',
         email: serverUserInfo.email || localUserInfo.email || '',
-      });
-      this.request({
-        url: '/api/v4/username',
-        method: 'put',
-        data: { username: localUserInfo.username },
-        seed: 'device',
-      }).catch(() => {});
+      };
+      this.#details.set('userInfo', mergedUserInfo);
+      this.#details.save().catch(() => {});
+      if (mergedUserInfo.username) {
+        this.request({
+          url: '/api/v4/username',
+          method: 'put',
+          data: { username: mergedUserInfo.username },
+          seed: 'device',
+        }).catch(() => {});
+      }
     } else if (serverUserInfo.username || serverUserInfo.email) {
       this.#clientStorage.setUserInfo(serverUserInfo, detailsKey);
     }
@@ -805,15 +809,28 @@ export default class Account extends EventEmitter {
   }
 
   async updateUserInfo({ username, email = '' }) {
-    const savedUsername = await this.updateUsername(username);
+    const cleanUsername = String(username || '').trim().replace(/\s+/g, ' ').slice(0, 63);
+    let savedUsername = cleanUsername;
+    try {
+      savedUsername = await this.updateUsername(cleanUsername);
+    } catch (err) {
+      const msg = String(err?.response?.data?.error || err?.message || '');
+      if (err?.status === 400 && /taken/i.test(msg)) {
+        throw err;
+      }
+      // Fall back to saving profile name inside encrypted Details + ClientStorage
+      // if the stateless backend instance lacks an older session record.
+    }
     const userInfo = {
       username: savedUsername,
       email,
     };
     this.#details.set('userInfo', userInfo);
-    await this.#details.save();
     this.#clientStorage.setUserInfo(userInfo, this.#clientStorage.getDetailsKey());
     this.emit('update', 'user');
+    await this.#details.save().catch((err) => {
+      console.error('details save error:', err);
+    });
     return userInfo;
   }
 

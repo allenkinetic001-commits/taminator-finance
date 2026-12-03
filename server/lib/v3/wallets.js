@@ -431,9 +431,12 @@ async function setDetails(device, details) {
 }
 
 async function setUsername(device, username) {
-  username = username.toLowerCase().replace(/[^a-z0-9-]/g, '').substr(0, 63);
+  const displayName = String(username || '').trim().replace(/\s+/g, ' ').slice(0, 63);
+  if (!displayName) {
+    throw createError(400, 'Invalid username');
+  }
   const usernameSha = crypto.createHash('sha1')
-    .update(username + process.env.USERNAME_SALT)
+    .update(displayName.toLowerCase() + process.env.USERNAME_SALT)
     .digest('hex');
 
   await db.collection(COLLECTION)
@@ -444,7 +447,7 @@ async function setUsername(device, username) {
       }
       throw err;
     });
-  return username;
+  return displayName;
 }
 
 async function removeDevice(device) {

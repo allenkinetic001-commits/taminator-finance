@@ -33,9 +33,17 @@ export default {
       errors: {},
     };
   },
+  watch: {
+    $user(user) {
+      if (user && !this.isLoading) {
+        if (!this.username && user.username) this.username = user.username;
+        if (!this.email && user.email) this.email = user.email;
+      }
+    },
+  },
   methods: {
     async save() {
-      const normalizedUsername = (this.username || '').trim().toLowerCase();
+      const normalizedUsername = (this.username || '').trim().replace(/\s+/g, ' ');
       if (!isValidUsername(normalizedUsername)) {
         this.errors.username = this.$t('Invalid username');
         return;
@@ -57,8 +65,13 @@ export default {
         this.username = updated.username;
         this.$router.up();
       } catch (err) {
-        if (err instanceof RequestError && err.status === 400) {
+        const serverError = String(err?.response?.data?.error || err?.message || '');
+        if (err instanceof RequestError && err.status === 400 && /taken/i.test(serverError)) {
           this.errors.username = this.$t('Username already taken');
+          return;
+        }
+        if (err instanceof RequestError && err.status === 400) {
+          this.errors.username = this.$t('Invalid username');
           return;
         }
         if (err instanceof NetworkError || err instanceof NodeError || err instanceof RequestError) {
