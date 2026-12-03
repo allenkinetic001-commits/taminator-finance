@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "node server/server.js",
-    "build": "npm --prefix web run build",
+    "build": "node scripts/build.mjs",
     "start": "node server/server.js",
     "preview": "node server/server.js",
-    "lint": "node --check server/server.js && node --check server/lib/db.js && node --check server/lib/cryptos.js && node --check scripts/postinstall.mjs",
+    "lint": "node --check server/app.js && node --check server/server.js && node --check server/lib/db.js && node --check server/lib/cryptos.js && node --check api/index.js && node --check scripts/postinstall.mjs && node --check scripts/build.mjs",
     "postinstall": "node scripts/postinstall.mjs"
   }
 }

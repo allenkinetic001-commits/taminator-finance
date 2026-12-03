@@ -4,7 +4,21 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const LEGACY_DB_FILE = '/tmp/coinspace-db.json';
-const DB_FILE = fileURLToPath(new URL('../data/coinspace-db.json', import.meta.url));
+const REPO_DB_FILE = fileURLToPath(new URL('../data/coinspace-db.json', import.meta.url));
+function resolveWritableDbFile() {
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return LEGACY_DB_FILE;
+  }
+  try {
+    const dir = path.dirname(REPO_DB_FILE);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.accessSync(dir, fs.constants.W_OK);
+    return REPO_DB_FILE;
+  } catch {
+    return LEGACY_DB_FILE;
+  }
+}
+const DB_FILE = resolveWritableDbFile();
 const collections = new Map();
 
 function serializeVal(val) {
@@ -44,9 +58,8 @@ function deserializeVal(val) {
 
 function loadPersistedDb() {
   try {
-    const sourceFile = fs.existsSync(DB_FILE)
-      ? DB_FILE
-      : (fs.existsSync(LEGACY_DB_FILE) ? LEGACY_DB_FILE : null);
+    const candidates = [DB_FILE, REPO_DB_FILE, LEGACY_DB_FILE];
+    const sourceFile = candidates.find((candidate) => fs.existsSync(candidate)) || null;
     if (!sourceFile) return;
     const raw = JSON.parse(fs.readFileSync(sourceFile, 'utf8'));
     if (raw && typeof raw === 'object') {
@@ -55,7 +68,7 @@ function loadPersistedDb() {
           collections.set(name, docs.map(deserializeVal));
         }
       }
-      if (sourceFile === LEGACY_DB_FILE) {
+      if (sourceFile !== DB_FILE) {
         persistDb();
       }
     }
