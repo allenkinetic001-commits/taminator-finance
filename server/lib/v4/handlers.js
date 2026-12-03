@@ -11,6 +11,7 @@ import mecto from '../mecto.js';
 import ramps from '../ramps/index.js';
 import storage from '../storage.js';
 import { verifyReq } from '../utils.js';
+import { clearDeviceCookie, syncDeviceCookie } from '../deviceCookie.js';
 import wallets from '../wallets.js';
 
 export async function getCryptos(_, res) {
@@ -47,6 +48,7 @@ export async function getCsFeeAddresses(req, res) {
 export async function register(req, res) {
   await verifyReq(req.body.walletId, req);
   const info = await wallets.register(req.body.walletId, req.body.deviceId, req.body.pinHash);
+  await syncDeviceCookie(req, res, req.body.deviceId);
   console.log('registered wallet: %s device: %s', req.body.walletId, req.body.deviceId);
   res.status(201).send(info);
 }
@@ -66,6 +68,7 @@ export async function setSettings(req, res) {
     data['1fa_wallet'] = req.body['1faWallet'];
   }
   const settings = await wallets.setSettings(device, data);
+  await syncDeviceCookie(req, res, device._id);
   res.status(200).send({
     '1faWallet': settings['1fa_wallet'],
     hasAuthenticators: device.wallet.authenticators.length !== 0,
@@ -105,7 +108,11 @@ export async function setStorage(req, res) {
 
 export async function tokenDevicePinVerify(req, res) {
   const device = await req.getDevice();
-  await wallets.pinVerify(device, req.body.pinHash, 'device');
+  try {
+    await wallets.pinVerify(device, req.body.pinHash, 'device');
+  } finally {
+    await syncDeviceCookie(req, res, device._id);
+  }
   return res.status(200).send({
     deviceToken: device.device_token,
   });
@@ -126,7 +133,11 @@ export async function tokenWallet(req, res) {
 export async function tokenWalletPinVerify(req, res) {
   const device = await req.getDevice();
   if (device.wallet.settings['1fa_wallet'] !== false) {
-    await wallets.pinVerify(device, req.body.pinHash, 'wallet');
+    try {
+      await wallets.pinVerify(device, req.body.pinHash, 'wallet');
+    } finally {
+      await syncDeviceCookie(req, res, device._id);
+    }
     if (device.wallet.authenticators.length === 0) {
       return res.status(200).send({
         walletToken: device.wallet_token,
@@ -241,6 +252,7 @@ export async function removePlatformAuthenticator(req, res) {
 export async function removeWallet(req, res) {
   const device = await req.getDevice();
   await wallets.removeWallet(device);
+  clearDeviceCookie(req, res);
   res.status(200).send({ success: true });
 }
 

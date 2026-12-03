@@ -1,7 +1,9 @@
 import OpenApiValidator from 'express-openapi-validator';
-import esmresolver from '../esmresolver.js';
+import { createStaticResolver } from '../esmresolver.js';
 import express from 'express';
 import { fileURLToPath } from 'url';
+import * as handlers from './handlers.js';
+import { hydrateDeviceFromCookie } from '../deviceCookie.js';
 import { verifyReq } from '../utils.js';
 import wallets from '../wallets.js';
 
@@ -12,7 +14,12 @@ const api = express.Router();
 api.use((req, res, next) => {
   req.getDevice = () => {
     if (!req._device) {
-      req._device = wallets.getDevice(req.query.id);
+      req._device = wallets.getDevice(req.query.id).catch(async (err) => {
+        if (err?.status === 404 && await hydrateDeviceFromCookie(req, req.query.id)) {
+          return wallets.getDevice(req.query.id);
+        }
+        throw err;
+      });
     }
     return req._device;
   };
@@ -24,7 +31,7 @@ api.use(OpenApiValidator.middleware({
   validateResponses: false,
   operationHandlers: {
     basePath: fileURLToPath(new URL('.', import.meta.url)),
-    resolver: esmresolver,
+    resolver: createStaticResolver({ handlers }),
   },
   validateSecurity: {
     handlers: {

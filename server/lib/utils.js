@@ -58,6 +58,7 @@ function getCandidateOrigins(req) {
           const matchesForwarded = forwardedHost && parsed.host === forwardedHost;
           const matchesHost = host && parsed.host === host;
           const isAllowedProxyOrigin = parsed.hostname.endsWith('.run.app')
+            || parsed.hostname.endsWith('.vercel.app')
             || parsed.hostname === 'localhost'
             || parsed.hostname === '127.0.0.1';
           if (matchesForwarded || matchesHost || isAllowedProxyOrigin) {

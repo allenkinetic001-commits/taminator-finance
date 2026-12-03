@@ -6,7 +6,7 @@
   "outputDirectory": "server/dist",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{server/lib/**/*.yaml,server/package.json,server/views/**,server/node_modules/@coinspace/crypto-db/**,web/public/assets/aistudio/taminator_logo_128.png}",
+      "includeFiles": "{server/lib/**/*.{js,yaml},server/package.json,server/views/**,server/node_modules/@coinspace/crypto-db/**,web/public/assets/aistudio/taminator_logo_128.png}",
       "maxDuration": 30
     }
   },

@@ -33,6 +33,26 @@ export default class ServerStorage {
     return {};
   }
 
+  #localBackupKey() {
+    return `_cs_ss_${this.#url}`;
+  }
+
+  #readLocalBackup() {
+    try {
+      return window.localStorage.getItem(this.#localBackupKey()) || undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  #writeLocalBackup(encrypted) {
+    try {
+      if (encrypted) {
+        window.localStorage.setItem(this.#localBackupKey(), encrypted);
+      }
+    } catch { /* ignore storage quota errors */ }
+  }
+
   async init(data) {
     if (this.#status !== undefined) {
       throw new Error('ServerStorage already initialized');
@@ -45,9 +65,30 @@ export default class ServerStorage {
         seed: 'device',
       }));
     }
+    let recoveredFromBackup = false;
+    if (!data) {
+      const backup = this.#readLocalBackup();
+      if (backup) {
+        try {
+          const decryptedBackup = decrypt(backup, this.#key);
+          JSON.parse(decryptedBackup);
+          data = backup;
+          recoveredFromBackup = true;
+        } catch { /* ignore invalid backup */ }
+      }
+    }
     if (data) {
       this.#json = decrypt(data, this.#key);
       this.#storage = JSON.parse(this.#json);
+      this.#writeLocalBackup(data);
+      if (recoveredFromBackup) {
+        this.#request({
+          url: this.#url,
+          method: 'put',
+          data: { data },
+          seed: 'device',
+        }).catch(() => {});
+      }
     } else {
       this.#storage = this.defaults;
       this.#json = stringify(this.#storage);
@@ -70,11 +111,13 @@ export default class ServerStorage {
     this.#status = 'saving';
     const currentSave = (async () => {
       try {
+        const encrypted = encrypt(json, this.#key);
+        this.#writeLocalBackup(encrypted);
         await this.#request({
           url: this.#url,
           method: 'put',
           data: {
-            data: encrypt(json, this.#key),
+            data: encrypted,
           },
           seed: 'device',
         });
