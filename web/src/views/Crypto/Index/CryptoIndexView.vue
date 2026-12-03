@@ -157,7 +157,7 @@ export default {
         <CryptoIndexBuySell />
       </div>
       <CsPriceChart
-        v-if="$wallet.crypto.coingecko"
+        v-if="$wallet.crypto.coingecko || $wallet.crypto.address"
         :chartSeries="chartSeries"
         :period="period"
         :isLoading="isLoadingChart"

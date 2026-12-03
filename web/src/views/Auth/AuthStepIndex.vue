@@ -1,6 +1,7 @@
 <script>
 import CsButton from '../../components/CsButton.vue';
 import CsButtonGroup from '../../components/CsButtonGroup.vue';
+import CsCyberpunkToggle from '../../components/CsCyberpunkToggle.vue';
 import CsStep from '../../components/CsStep.vue';
 import { onShowOnHide } from '../../lib/mixins.js';
 
@@ -8,6 +9,7 @@ export default {
   components: {
     CsButton,
     CsButtonGroup,
+    CsCyberpunkToggle,
   },
   extends: CsStep,
   mixins: [onShowOnHide],
@@ -29,18 +31,19 @@ export default {
 
 <template>
   <div class="&">
+    <div class="&__topbar">
+      <CsCyberpunkToggle />
+    </div>
     <div class="&__frame">
       <div class="&__logo-wrapper">
         <img
-          src="/assets/aistudio/cat-logo-transparent_7f5a03c6.png"
-          alt="Taminator Robocat Logo"
+          src="/assets/aistudio/cyber_cat_transparent_5d1d5e79.png"
+          alt="Taminator Logo"
           class="&__logo"
         >
-        <img
-          src="/assets/aistudio/taminator_transparent_1590ccfa.png"
-          alt="Taminator"
-          class="&__wordmark"
-        >
+        <div class="&__wordmark-text">
+          TAMINATOR
+        </div>
       </div>
       <CsButtonGroup class="&__button-group">
         <CsButton
@@ -91,6 +94,14 @@ export default {
       opacity: 0;
     }
 
+    &__topbar {
+      display: flex;
+      width: 100%;
+      max-width: var(--desktop-max-width);
+      justify-content: flex-end;
+      flex-shrink: 0;
+    }
+
     &__frame {
       display: flex;
       width: 100%;
@@ -120,13 +131,20 @@ export default {
       max-width: 100%;
       height: auto;
       object-fit: contain;
+      image-rendering: -webkit-optimize-contrast;
     }
 
-    &__wordmark {
-      width: 16rem;
-      max-width: 100%;
-      height: auto;
-      object-fit: contain;
+    &__wordmark-text {
+      font-family: 'Orbitron', 'Chakra Petch', sans-serif;
+      font-weight: 700;
+      font-size: 1.85rem;
+      letter-spacing: 0.18em;
+      color: var(--color-primary, #0057ff);
+      text-transform: uppercase;
+      text-shadow: 0 0 10px rgba(0, 140, 255, 0.35);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      margin-top: 0.25rem;
     }
 
     &__button-group {

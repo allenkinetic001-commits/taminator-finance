@@ -70,7 +70,7 @@ export default defineConfig(({ mode }) => {
       minify: true,
       outDir: outDir(env.VITE_BUILD_TYPE),
       emptyOutDir: true,
-      sourcemap: 'hidden',
+      sourcemap: process.env.SENTRY_AUTH_TOKEN ? 'hidden' : false,
       rollupOptions: {
         external: ['apexcharts/ssr'],
         input: inputs(env.VITE_BUILD_TYPE),

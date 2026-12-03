@@ -41,11 +41,29 @@ export const walletSeed = {
   },
 };
 
+const TRANSIENT_ROUTE_NAMES = new Set([
+  'crypto.send',
+  'crypto.swap',
+  'crypto.exchange',
+  'crypto.buy',
+  'crypto.sell',
+  'crypto.receive',
+  'crypto.import',
+  'crypto.export',
+  'crypto.staking',
+  'crypto.derivation',
+  'crypto.history',
+  'history',
+  'cards',
+]);
+
 export const redirectToApp = {
   methods: {
     redirectToApp() {
-      if (this.$route.redirectedFrom && this.$route.redirectedFrom.name !== 'home') {
-        this.$router.push(this.$route.redirectedFrom);
+      const from = this.$route.redirectedFrom;
+      const hasPaymentDeepLink = Boolean(from?.query?.address || from?.path?.includes('/bip21/'));
+      if (from && from.name && from.name !== 'home' && (hasPaymentDeepLink || !TRANSIENT_ROUTE_NAMES.has(from.name))) {
+        this.$router.replace(from);
       } else {
         this.$router.replace({ name: 'home' });
       }

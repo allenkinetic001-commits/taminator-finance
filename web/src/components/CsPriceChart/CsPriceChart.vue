@@ -1,5 +1,6 @@
 <script>
 
+import Apex from './CsPriceChartApex.vue';
 import AxisY from './CsPriceChartAxisY.vue';
 import CsLoader from '../CsLoader.vue';
 import Periods from './CsPriceChartPeriods.vue';
@@ -9,7 +10,7 @@ export default {
     AxisY,
     CsLoader,
     Periods,
-    Apex: {},
+    Apex,
   },
   props: {
     chartSeries: {
@@ -32,6 +33,7 @@ export default {
   emits: ['changePeriod', 'crosshair'],
   computed: {
     priceRange() {
+      if (!this.chartSeries.length) return { min: 0, max: 0 };
       let max = this.chartSeries[0][1];
       let min = max;
       for (const item of this.chartSeries) {
@@ -42,7 +44,7 @@ export default {
     },
   },
   async loadApex() {
-    this.components.Apex = (await import('./CsPriceChartApex.vue')).default;
+    // Statically bundled to prevent stale chunk 404s after rebuilds
   },
 };
 </script>
@@ -54,10 +56,16 @@ export default {
       class="&__loader"
     />
     <div
-      v-else-if="error || !chartSeries.length"
+      v-else-if="error"
       class="&__error"
     >
       {{ $account.unknownError() }}
+    </div>
+    <div
+      v-else-if="!chartSeries.length"
+      class="&__error"
+    >
+      {{ $t('Chart data is currently unavailable.') }}
     </div>
     <div
       v-else

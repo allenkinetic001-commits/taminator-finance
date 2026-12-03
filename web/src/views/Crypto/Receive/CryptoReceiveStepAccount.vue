@@ -6,7 +6,11 @@ import CsStep from '../../../components/CsStep.vue';
 import MainLayout from '../../../layouts/MainLayout.vue';
 import { isValidUsername } from '../../../lib/helpers.js';
 
-import { RequestError } from '@coinspace/cs-common/errors';
+import {
+  NetworkError,
+  NodeError,
+  RequestError,
+} from '@coinspace/cs-common/errors';
 
 export default {
   components: {
@@ -19,33 +23,37 @@ export default {
   data() {
     return {
       isLoading: false,
-      username: this.$user.username,
+      username: this.$user.username || '',
       errors: {},
     };
   },
   methods: {
     async save() {
-      if (!isValidUsername(this.username)) {
+      const normalizedUsername = (this.username || '').trim().toLowerCase();
+      if (!isValidUsername(normalizedUsername)) {
         this.errors.username = this.$t('Invalid username');
         return;
       }
+      this.username = normalizedUsername;
       this.isLoading = true;
       this.errors = {};
       try {
-        this.username = await this.$account.updateUsername(this.username);
-        this.$account.details.set('userInfo', {
+        const updated = await this.$account.updateUserInfo({
           username: this.username,
-          email: this.$user.email,
+          email: this.$user.email || '',
         });
-        await this.$account.details.save();
-        this.$account.emit('update', 'user');
+        this.username = updated.username;
         this.back();
       } catch (err) {
         if (err instanceof RequestError && err.status === 400) {
           this.errors.username = this.$t('Username already taken');
           return;
         }
-        console.error(err);
+        if (err instanceof NetworkError || err instanceof NodeError || err instanceof RequestError) {
+          this.errors.username = this.$t('Connection failed. Please try again.');
+          return;
+        }
+        this.errors.username = err?.message || this.$t('Connection failed. Please try again.');
       } finally {
         this.isLoading = false;
       }

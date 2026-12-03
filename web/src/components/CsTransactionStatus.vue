@@ -69,7 +69,7 @@ export default {
         return this.$t('Your transaction will appear in your history tab shortly.');
       } else {
         return this.$t('{name} node error. Please try again later.', {
-          name: this.crypto.name,
+          name: this.crypto?.name || '',
         });
       }
     },
@@ -93,8 +93,19 @@ export default {
   },
   methods: {
     done() {
+      const wallet = this.$wallet;
+      const account = this.$account;
+      if (this.status && wallet) {
+        if (account?.loadWallet) {
+          account.loadWallet(wallet, { cleanup: true, silent: true }).catch(() => {});
+        } else {
+          wallet.load?.().then(() => account?.emit('update')).catch(() => {});
+        }
+      }
       if (this.onDone) {
         this.onDone();
+      } else if (this.status) {
+        this.$router.replace({ name: 'home' });
       } else {
         this.$router.up();
       }
@@ -106,7 +117,7 @@ export default {
 <template>
   <MainLayout
     :title="internalTitle"
-    @back="onDone"
+    :onBack="done"
   >
     <div
       class="&__icon"

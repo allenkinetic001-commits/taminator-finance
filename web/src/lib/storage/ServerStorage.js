@@ -9,6 +9,7 @@ export default class ServerStorage {
   #key;
   #storage;
   #json;
+  #savePromise = null;
 
   constructor({ request, url, key }) {
     if (!request) {
@@ -56,33 +57,44 @@ export default class ServerStorage {
   }
 
   async save() {
-    if (this.#status !== 'ready') {
+    if (this.#status !== 'ready' && this.#status !== 'saving') {
       throw new Error('ServerStorage not ready');
+    }
+    if (this.#savePromise) {
+      await this.#savePromise.catch(() => {});
     }
     const json = stringify(this.#storage);
     if (json === this.#json) {
       return;
     }
     this.#status = 'saving';
-    try {
-      await this.#request({
-        url: this.#url,
-        method: 'put',
-        data: {
-          data: encrypt(json, this.#key),
-        },
-        seed: 'device',
-      });
-    } catch (err) {
-      console.error(err);
+    const currentSave = (async () => {
+      try {
+        await this.#request({
+          url: this.#url,
+          method: 'put',
+          data: {
+            data: encrypt(json, this.#key),
+          },
+          seed: 'device',
+        });
+        this.#json = json;
+      } finally {
+        this.#status = 'ready';
+        if (this.#savePromise === currentSave) {
+          this.#savePromise = null;
+        }
+      }
+    })();
+    this.#savePromise = currentSave;
+    await currentSave;
+    if (stringify(this.#storage) !== this.#json) {
+      await this.save();
     }
-    this.#json = json;
-    this.#storage = JSON.parse(this.#json);
-    this.#status = 'ready';
   }
 
   get(key) {
-    if (this.#status !== 'ready') {
+    if (this.#status !== 'ready' && this.#status !== 'saving') {
       throw new Error('ServerStorage not ready');
     }
     if (key === undefined) {
@@ -92,7 +104,7 @@ export default class ServerStorage {
   }
 
   set(key, value) {
-    if (this.#status !== 'ready') {
+    if (this.#status !== 'ready' && this.#status !== 'saving') {
       throw new Error('ServerStorage not ready');
     }
     if (key === undefined) {
@@ -102,7 +114,7 @@ export default class ServerStorage {
   }
 
   delete(key) {
-    if (this.#status !== 'ready') {
+    if (this.#status !== 'ready' && this.#status !== 'saving') {
       throw new Error('ServerStorage not ready');
     }
     if (key === undefined) {

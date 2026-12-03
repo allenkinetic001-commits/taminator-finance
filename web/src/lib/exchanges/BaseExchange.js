@@ -74,12 +74,13 @@ export default class BaseExchange {
 
   get info() {
     const logoBaseUrl = this.#account.getBaseURL('swap');
+    const info = this.#info || { id: this.#id, name: 'Swap' };
     return {
-      ...this.#info,
-      logo: {
-        light: new URL(`/logo/${this.#info.logo}?ver=${import.meta.env.VITE_VERSION}`, logoBaseUrl).toString(),
-        dark: new URL(`/logo-dark/${this.#info.logo}?ver=${import.meta.env.VITE_VERSION}`, logoBaseUrl).toString(),
-      },
+      ...info,
+      logo: info.logo ? {
+        light: new URL(`/logo/${info.logo}?ver=${import.meta.env.VITE_VERSION}`, logoBaseUrl).toString(),
+        dark: new URL(`/logo-dark/${info.logo}?ver=${import.meta.env.VITE_VERSION}`, logoBaseUrl).toString(),
+      } : {},
     };
   }
 
@@ -106,7 +107,8 @@ export default class BaseExchange {
   }
 
   async #loadExchanges() {
-    this.#exchanges = this.#storage.get('exchanges');
+    const stored = this.#storage?.get('exchanges');
+    this.#exchanges = Array.isArray(stored) ? stored : [];
     const ids = this.#exchanges
       .filter((exchange) => {
         return [
@@ -165,7 +167,7 @@ export default class BaseExchange {
     return this.#exchanges[index];
   }
 
-  async createExchange({ from, to, amount, address, extraId, refundAddress }) {
+  async createExchange({ from, to, amount, address, extraId, refundAddress, fromCrypto, toCrypto, estimation }) {
     try {
       const exchange = await this.#request({
         url: `api/v1/transaction/${this.#id}`,
@@ -177,19 +179,29 @@ export default class BaseExchange {
           address,
           extraId,
           refundAddress,
+          fromCrypto,
+          toCrypto,
+          estimation: estimation ? {
+            mode: estimation.mode,
+            dexEngine: estimation.dexEngine,
+            result: estimation.result?.toString?.() ?? estimation.result,
+            routeSummary: estimation.routeSummary,
+            routerAddress: estimation.routerAddress,
+            gas: estimation.gas,
+          } : undefined,
         },
         seed: 'device',
       });
       return exchange;
     } catch (err) {
       if (err instanceof errors.NodeError) {
-        throw new InternalExchangeError('Unable to create exchange', { cause: err, provider: this.#id });
+        throw new InternalExchangeError(err.message || 'Unable to create exchange', { cause: err, provider: this.#id });
       }
       throw err;
     }
   }
 
-  async saveExchange({ from, to, exchangeId, transactionId, internal }) {
+  async saveExchange({ from, to, exchangeId, transactionId, internal, mode, amountExpectedFrom, amountExpectedTo, trackUrl }) {
     if (!this.#exchanges) {
       await this.loadExchanges();
     }
@@ -198,10 +210,28 @@ export default class BaseExchange {
       cryptoTo: to,
       id: exchangeId,
       payinHash: transactionId,
+      payoutHash: mode === 'dex' ? transactionId : undefined,
+      status: mode === 'dex' ? 'finished' : undefined,
+      amountExpectedFrom,
+      amountFrom: mode === 'dex' ? amountExpectedFrom : undefined,
+      amountExpectedTo,
+      amountTo: mode === 'dex' ? amountExpectedTo : undefined,
+      trackUrl,
       internal,
+      timestamp: Date.now(),
     });
     this.#storage.set('exchanges', this.#exchanges);
     await this.#storage.save();
+  }
+
+  getExchanges() {
+    if (!this.#exchanges) {
+      this.#exchanges = this.#storage?.get('exchanges') || [];
+    }
+    return this.#exchanges.map((item) => ({
+      ...item,
+      providerInfo: this.info,
+    }));
   }
 
   async validateAddress({ to, address, extraId }) {
@@ -209,11 +239,13 @@ export default class BaseExchange {
       throw new errors.EmptyAddressError();
     }
     try {
+      const cryptoTo = this.#account.cryptoDB.get(to);
       const data = await this.#request({
         url: `api/v1/validate/${this.#id}`,
         method: 'get',
         params: {
           cryptoId: to,
+          platform: cryptoTo?.platform,
           address,
           extraId,
         },
@@ -242,18 +274,41 @@ export default class BaseExchange {
     }
   }
 
+  #resolveCrypto(id) {
+    if (!id) return undefined;
+    return this.#account.cryptoDB.get(id)
+      || this.#account.wallet(id)?.crypto
+      || this.#account.details?.getCryptos()?.find((item) => item._id === id);
+  }
+
+  #safeAmountFromString(raw, decimals) {
+    const str = String(raw ?? '0').trim() || '0';
+    const dec = Number(decimals) || 0;
+    const dot = str.indexOf('.');
+    const clamped = dot === -1 ? str : (dec <= 0 ? str.slice(0, dot) : str.slice(0, dot + 1 + dec));
+    try {
+      return Amount.fromString(clamped, dec);
+    } catch {
+      return Amount.fromString('0', dec);
+    }
+  }
+
   #exchangifyTransaction(transaction, crypto) {
+    if (!this.#exchanges) {
+      const stored = this.#storage?.get('exchanges');
+      this.#exchanges = Array.isArray(stored) ? stored : [];
+    }
     const exchange = this.#exchanges
-      .filter((item) => item.cryptoFrom === crypto._id || item.cryptoTo === crypto._id)
+      .filter((item) => item && (item.cryptoFrom === crypto._id || item.cryptoTo === crypto._id))
       .find((item) => {
         if (crypto.platform === 'toncoin') {
-          if (item.cryptoFrom.endsWith('@toncoin')) {
+          if (item.cryptoFrom?.endsWith?.('@toncoin')) {
             return areTonAddressesEqual(transaction.to, item.payinAddress);
           }
-          if (item.cryptoTo.endsWith('@toncoin')) {
-            const amountTo = item.amountTo !== '0' ? item.amountTo : item.amountExpectedTo;
+          if (item.cryptoTo?.endsWith?.('@toncoin')) {
+            const amountTo = (item.amountTo && item.amountTo !== '0') ? item.amountTo : item.amountExpectedTo;
             return areTonAddressesEqual(transaction.to, item.payoutAddress)
-              && transaction.amount.value === Amount.fromString(amountTo, crypto.decimals).value;
+              && transaction.amount.value === this.#safeAmountFromString(amountTo, crypto.decimals).value;
           }
         }
         return item?.payinHash?.toLowerCase() === transaction.id.toLowerCase()
@@ -266,28 +321,43 @@ export default class BaseExchange {
   }
 
   #assignExchange(transaction, exchange) {
-    if (!exchange.cryptoFrom) return transaction;
-    if (!exchange.cryptoTo) return transaction;
-    transaction.exchange = {
-      id: exchange.id,
-      trackUrl: exchange.trackUrl,
-      status: this.#mapExchangeStatus(exchange),
-      originalStatus: exchange.status,
-      to: exchange.internal === true ? 'your wallet' : exchange.payoutAddress,
-      payoutHash: exchange?.payoutHash?.toLowerCase(),
-      refundHash: exchange?.refundHash?.toLowerCase(),
-      providerInfo: this.info,
-    };
+    if (!exchange?.cryptoFrom || !exchange?.cryptoTo) return transaction;
     if (transaction.incoming) {
-      const cryptoFrom = this.#account.cryptoDB.get(exchange.cryptoFrom);
-      const amountFrom = exchange.amountFrom !== '0' ? exchange.amountFrom : exchange.amountExpectedFrom;
-      transaction.exchange.cryptoFrom = cryptoFrom;
-      transaction.exchange.amountFrom = Amount.fromString(amountFrom, cryptoFrom.decimals);
+      const cryptoFrom = this.#resolveCrypto(exchange.cryptoFrom);
+      if (!cryptoFrom) return transaction;
+      const amountFrom = (exchange.amountFrom && exchange.amountFrom !== '0')
+        ? exchange.amountFrom
+        : exchange.amountExpectedFrom;
+      transaction.exchange = {
+        id: exchange.id,
+        trackUrl: exchange.trackUrl,
+        status: this.#mapExchangeStatus(exchange),
+        originalStatus: exchange.status,
+        to: exchange.internal === true ? 'your wallet' : exchange.payoutAddress,
+        payoutHash: exchange?.payoutHash?.toLowerCase(),
+        refundHash: exchange?.refundHash?.toLowerCase(),
+        providerInfo: this.info,
+        cryptoFrom,
+        amountFrom: this.#safeAmountFromString(amountFrom, cryptoFrom.decimals),
+      };
     } else {
-      const cryptoTo = this.#account.cryptoDB.get(exchange.cryptoTo);
-      const amountTo = exchange.amountTo !== '0' ? exchange.amountTo : exchange.amountExpectedTo;
-      transaction.exchange.cryptoTo = cryptoTo;
-      transaction.exchange.amountTo = Amount.fromString(amountTo, cryptoTo.decimals);
+      const cryptoTo = this.#resolveCrypto(exchange.cryptoTo);
+      if (!cryptoTo) return transaction;
+      const amountTo = (exchange.amountTo && exchange.amountTo !== '0')
+        ? exchange.amountTo
+        : exchange.amountExpectedTo;
+      transaction.exchange = {
+        id: exchange.id,
+        trackUrl: exchange.trackUrl,
+        status: this.#mapExchangeStatus(exchange),
+        originalStatus: exchange.status,
+        to: exchange.internal === true ? 'your wallet' : exchange.payoutAddress,
+        payoutHash: exchange?.payoutHash?.toLowerCase(),
+        refundHash: exchange?.refundHash?.toLowerCase(),
+        providerInfo: this.info,
+        cryptoTo,
+        amountTo: this.#safeAmountFromString(amountTo, cryptoTo.decimals),
+      };
     }
     return transaction;
   }

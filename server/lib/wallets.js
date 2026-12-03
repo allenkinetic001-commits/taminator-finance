@@ -58,41 +58,62 @@ async function register(walletId, deviceId, pinHash) {
   const deviceToken = crypto.randomBytes(64).toString('hex');
   const walletToken = crypto.randomBytes(64).toString('hex');
 
-  await wallets.updateOne({
-    _id: walletId,
-    'devices._id': { $ne: deviceId },
-  }, {
-    $setOnInsert: {
-      authenticators: [],
-      details: null,
-      settings: {
-        '1fa_wallet': true,
+  try {
+    await wallets.updateOne({
+      _id: walletId,
+      'devices._id': { $ne: deviceId },
+    }, {
+      $setOnInsert: {
+        authenticators: [],
+        details: null,
+        settings: {
+          '1fa_wallet': true,
+        },
       },
-    },
-    $push: {
-      devices: {
-        $each: [{
-          _id: deviceId,
-          pin_hash: pinHash,
-          authenticator: null,
-          device_token: deviceToken,
-          wallet_token: walletToken,
-          failed_attempts: {},
-          challenges: {},
-          date: new Date(),
-        }],
-        $sort: { date: -1 },
-        $slice: MAX_DEVICES,
+      $push: {
+        devices: {
+          $each: [{
+            _id: deviceId,
+            pin_hash: pinHash,
+            authenticator: null,
+            device_token: deviceToken,
+            wallet_token: walletToken,
+            failed_attempts: {},
+            challenges: {},
+            date: new Date(),
+          }],
+          $sort: { date: -1 },
+          $slice: MAX_DEVICES,
+        },
       },
-    },
-  }, {
-    upsert: true,
-  }).catch((err) => {
+    }, {
+      upsert: true,
+    });
+  } catch (err) {
     if (err.name === 'MongoError' && err.code === 11000) {
+      const { matchedCount } = await wallets.updateOne({
+        _id: walletId,
+        'devices._id': deviceId,
+      }, {
+        $set: {
+          'devices.$.pin_hash': pinHash,
+          'devices.$.device_token': deviceToken,
+          'devices.$.wallet_token': walletToken,
+          'devices.$.failed_attempts': {},
+          'devices.$.challenges': {},
+          'devices.$.date': new Date(),
+        },
+      });
+      if (matchedCount === 1) {
+        return {
+          deviceToken,
+          walletToken,
+        };
+      }
       throw createError(400, err.message, { expose: false });
     }
     throw err;
-  });
+  }
 
   return {
     deviceToken,

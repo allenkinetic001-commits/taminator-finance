@@ -8,7 +8,6 @@ import CsCryptoLogo from '../../../components/CsCryptoLogo.vue';
 import CsFormGroup from '../../../components/CsForm/CsFormGroup.vue';
 import CsFormInput from '../../../components/CsForm/CsFormInput.vue';
 import CsFormTextareaReadonly from '../../../components/CsForm/CsFormTextareaReadonly.vue';
-import CsPoweredBy from '../../../components/CsPoweredBy.vue';
 import CsStep from '../../../components/CsStep.vue';
 import MainLayout from '../../../layouts/MainLayout.vue';
 
@@ -33,7 +32,6 @@ export default {
     CsFormGroup,
     CsFormInput,
     CsFormTextareaReadonly,
-    CsPoweredBy,
     EditIcon,
     LocationIcon,
     PasteIcon,
@@ -236,7 +234,6 @@ export default {
       >
         {{ $t('Continue') }}
       </CsButton>
-      <CsPoweredBy :powered="$account.exchanges.getProviderInfo(storage.provider)" />
     </CsButtonGroup>
   </MainLayout>
 </template>

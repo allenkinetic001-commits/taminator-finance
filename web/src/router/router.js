@@ -74,6 +74,21 @@ router.afterEach((to) => {
   unsetWalletProps($app);
 });
 
+router.onError((err) => {
+  const msg = err?.message || '';
+  if (
+    msg.includes('Failed to fetch dynamically imported module')
+    || msg.includes('Importing a module script failed')
+    || err?.name === 'ChunkLoadError'
+  ) {
+    const key = '_cs_chunk_reload';
+    if (!sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, '1');
+      window.location.reload();
+    }
+  }
+});
+
 if (import.meta.env.VITE_BUILD_TYPE === 'electron') {
   window.electron?.registerNavigateHandler((path) => {
     router.push({
@@ -98,17 +113,21 @@ function setWalletProps($app, wallet) {
   defineAppProperty($app, '$wallet', wallet);
   state.walletState.value = wallet.state;
 
+  let isLoading = false;
   const $loadWallet = async () => {
-    if (state.walletState.value === CsWallet.STATE_LOADING) return;
+    if (isLoading) return;
+    isLoading = true;
     state.walletState.value = CsWallet.STATE_LOADING;
     try {
-      await wallet.cleanup();
-      await wallet.load();
-      $account.emit('update');
+      await $account.loadWallet(wallet, { cleanup: true, silent: false });
     } catch (err) {
       console.error(err);
+    } finally {
+      isLoading = false;
+      if ($app.config.globalProperties.$wallet === wallet) {
+        state.walletState.value = wallet.state;
+      }
     }
-    state.walletState.value = $app.config.globalProperties.$wallet?.state;
   };
   defineAppProperty($app, '$loadWallet', $loadWallet);
 

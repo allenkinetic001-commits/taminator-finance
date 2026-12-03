@@ -24,6 +24,11 @@ export default {
     const selected = new Set();
     if (type === 'popular') {
       selected.add(cryptos[0]._id);
+      for (const defaultId of ['tamiyanoia@binance-smart-chain', 'bitcoin@bitcoin', 'binance-coin@binance-smart-chain']) {
+        if (cryptos.some((item) => item._id === defaultId)) {
+          selected.add(defaultId);
+        }
+      }
       if (this.$route.redirectedFrom?.name === 'crypto' && this.$route.redirectedFrom.params?.cryptoId) {
         const crypto = this.$account.cryptoDB.get(this.$route.redirectedFrom.params.cryptoId);
         if (crypto && crypto.supported && !crypto.deprecated) {
@@ -64,6 +69,7 @@ export default {
       const cryptos = [...this.selected].map((id) => this.$account.cryptoDB.get(id));
       try {
         this.$account.details.setShownNewCryptoIds();
+        this.$account.details.markDefaultTokensHandled();
         await this.$account.addWallets(cryptos, this.storage.seed);
         this.redirectToApp();
       } catch (err) {
@@ -84,9 +90,23 @@ export default {
       this.isLoading = true;
       try {
         if (this.type === 'popular') {
+          const fallbackDefault = this.$account.cryptoDB.get('tamiyanoia@binance-smart-chain');
           this.$account.details.setCryptos([]);
+          if (fallbackDefault) {
+            try {
+              await this.$account.addWallet(fallbackDefault, this.storage.seed);
+            } catch (err) {
+              if (err instanceof SeedRequiredError) {
+                const bscPlatform = this.$account.cryptoDB.platform('binance-smart-chain');
+                this.$account.details.setCryptos([bscPlatform, fallbackDefault].filter(Boolean));
+              } else {
+                throw err;
+              }
+            }
+          }
         }
         this.$account.details.setShownNewCryptoIds();
+        this.$account.details.markDefaultTokensHandled();
         await this.$account.details.save();
         this.redirectToApp();
       } catch (err) {

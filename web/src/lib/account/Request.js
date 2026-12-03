@@ -21,10 +21,46 @@ export default class Request {
     this.#release = release;
 
     const axios = Axios.create({ timeout: 30000 });
+    axios.interceptors.response.use((response) => {
+      const url = response.config?.url || '';
+      const contentType = String(response.headers?.['content-type'] || '');
+      if (url.includes('/api/') && (
+        contentType.includes('text/html')
+        || (typeof response.data === 'string' && response.data.trimStart().startsWith('<'))
+      )) {
+        const err = new Error('Temporary HTML response from API');
+        err.config = response.config;
+        err.request = response.request;
+        err.isWarmupHtml = true;
+        return Promise.reject(err);
+      }
+      return response;
+    });
     axiosRetry(axios, {
       retries: 3,
-      retryDelay: axiosRetry.exponentialDelay,
+      retryDelay: (retryCount, error) => (error?.isWarmupHtml ? 1200 : axiosRetry.exponentialDelay(retryCount)),
       shouldResetTimeout: true,
+      retryCondition: (error) => {
+        if (error.isWarmupHtml) {
+          return true;
+        }
+        if (axiosRetry.isNetworkOrIdempotentRequestError(error)) {
+          return true;
+        }
+        const status = error.response?.status;
+        if (status === 502 || status === 503 || status === 504) {
+          return true;
+        }
+        const method = error.config?.method?.toLowerCase();
+        const url = String(error.config?.url || '');
+        const isSafeRetry = method === 'get'
+          || method === 'head'
+          || method === 'options'
+          || method === 'put'
+          || method === 'delete'
+          || (method === 'post' && url.includes('/api/v4/token/'));
+        return Boolean(isSafeRetry && (error.code === 'ECONNABORTED' || !error.response));
+      },
     });
     this.#axios = axios;
   }

@@ -1,4 +1,5 @@
 <script>
+import { NetworkError } from '@coinspace/cs-common/errors';
 import CsButton from '../components/CsButton.vue';
 import CsButtonGroup from '../components/CsButtonGroup.vue';
 import CsModal from '../components/CsModal.vue';
@@ -45,7 +46,9 @@ export default {
         this.show = true;
         this.$account.clientStorage.setUpdateShown(this.updateInfo.version);
       } catch (err) {
-        console.error(err);
+        if (!(err instanceof NetworkError)) {
+          console.error(err);
+        }
       }
     },
     update() {

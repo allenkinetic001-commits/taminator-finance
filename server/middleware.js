@@ -26,7 +26,10 @@ function init(app) {
     },
   }));
 
-  const cacheControl = isProduction() ? { maxAge: dayInMs, setHeaders: setCustomCacheControl } : null;
+  const cacheControl = {
+    maxAge: isProduction() ? dayInMs : 0,
+    setHeaders: setCustomCacheControl,
+  };
   app.use(express.static(fileURLToPath(new URL('dist', import.meta.url)), cacheControl));
   app.use('/assets/crypto/',
     express.static(fileURLToPath(new URL('node_modules/@coinspace/crypto-db/logo', import.meta.url)), cacheControl));
@@ -34,7 +37,7 @@ function init(app) {
 
 function setCustomCacheControl(res, path) {
   if (express.static.mime.lookup(path) === 'text/html') {
-    res.setHeader('Cache-Control', 'public, max-age=0');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   }
 }
 

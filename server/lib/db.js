@@ -1,7 +1,10 @@
 // Persistent JSON-backed in-memory MongoDB-compatible store for AI Studio runtime (replaces external MongoDB dependency)
 import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-const DB_FILE = '/tmp/coinspace-db.json';
+const LEGACY_DB_FILE = '/tmp/coinspace-db.json';
+const DB_FILE = fileURLToPath(new URL('../data/coinspace-db.json', import.meta.url));
 const collections = new Map();
 
 function serializeVal(val) {
@@ -41,13 +44,19 @@ function deserializeVal(val) {
 
 function loadPersistedDb() {
   try {
-    if (!fs.existsSync(DB_FILE)) return;
-    const raw = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+    const sourceFile = fs.existsSync(DB_FILE)
+      ? DB_FILE
+      : (fs.existsSync(LEGACY_DB_FILE) ? LEGACY_DB_FILE : null);
+    if (!sourceFile) return;
+    const raw = JSON.parse(fs.readFileSync(sourceFile, 'utf8'));
     if (raw && typeof raw === 'object') {
       for (const [name, docs] of Object.entries(raw)) {
         if (Array.isArray(docs)) {
           collections.set(name, docs.map(deserializeVal));
         }
+      }
+      if (sourceFile === LEGACY_DB_FILE) {
+        persistDb();
       }
     }
   } catch { /* ignore corrupt cache file */ }
@@ -55,12 +64,17 @@ function loadPersistedDb() {
 
 function persistDb() {
   try {
+    fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
     const data = {};
     for (const [name, docs] of collections.entries()) {
       data[name] = docs.map(serializeVal);
     }
-    fs.writeFileSync(DB_FILE, JSON.stringify(data));
-  } catch { /* ignore persistence errors */ }
+    const tmpFile = `${DB_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(data));
+    fs.renameSync(tmpFile, DB_FILE);
+  } catch (err) {
+    console.error('db persist error:', err);
+  }
 }
 
 function cloneDoc(val) {

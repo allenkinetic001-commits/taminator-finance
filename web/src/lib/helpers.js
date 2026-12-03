@@ -24,13 +24,28 @@ export function cryptoSubtitleWithSymbol(wallet) {
 }
 
 export function safeOpen(url) {
-  if (url.startsWith('https://support.coin.space/')) {
-    url = `${url}?tf_24464158=${encodeURIComponent(prettyVersion)}`;
+  if (!url || typeof url !== 'string') return false;
+  let normalizedUrl = url.trim();
+  if (normalizedUrl.startsWith('https://support.coin.space/')) {
+    normalizedUrl = `${normalizedUrl}?tf_24464158=${encodeURIComponent(prettyVersion)}`;
   }
-  const win = window.open(url, '_blank');
-  if (win) {
-    win.opener = null;
+  try {
+    const parsed = new URL(normalizedUrl, window.location.origin);
+    if (!['http:', 'https:', 'mailto:'].includes(parsed.protocol)) {
+      return false;
+    }
+    normalizedUrl = parsed.href;
+  } catch {
+    return false;
   }
+  const anchor = document.createElement('a');
+  anchor.href = normalizedUrl;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
   return false;
 }
 

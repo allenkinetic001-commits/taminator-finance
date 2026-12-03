@@ -256,7 +256,7 @@ export default {
       </CsButton>
     </CsFormGroup>
     <CsButtonGroup>
-      <template v-if="exchange">
+      <template v-if="exchange && transaction.exchange.trackUrl && transaction.exchange.providerInfo?.id !== 'direct'">
         <CsButton
           type="primary-light"
           @click="$safeOpen(transaction.exchange.trackUrl)"

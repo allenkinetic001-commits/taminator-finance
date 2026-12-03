@@ -25,16 +25,26 @@ export default {
       platformLogoError: false,
     };
   },
+  computed: {
+    cryptoLogoSrc() {
+      const logo = this.crypto?.logo;
+      if (!logo) return '';
+      if (logo.startsWith('/') || /^https?:\/\//i.test(logo) || logo.startsWith('data:')) {
+        return logo;
+      }
+      return `${this.baseUrl}logo${this.$resolvedTheme === 'dark' ? '-dark' : ''}/${logo}?ver=${this.version}`;
+    },
+  },
 };
 </script>
 
 <template>
   <div class="&">
     <img
-      v-if="crypto.logo && !cryptoLogoError"
+      v-if="cryptoLogoSrc && !cryptoLogoError"
       loading="lazy"
       class="&__crypto"
-      :src="`${baseUrl}logo${$resolvedTheme === 'dark' ? '-dark' : ''}/${crypto.logo}?ver=${version}`"
+      :src="cryptoLogoSrc"
       :alt="crypto.name"
       @error="cryptoLogoError = true"
     >
@@ -73,6 +83,7 @@ export default {
       width: 100%;
       height: 100%;
       object-fit: contain;
+      image-rendering: -webkit-optimize-contrast;
     }
 
     &__platform {
@@ -83,6 +94,7 @@ export default {
       height: 50%;
       border-radius: 50%;
       box-shadow: 0 0 0 1px var(--color-background);
+      image-rendering: -webkit-optimize-contrast;
     }
   }
 </style>

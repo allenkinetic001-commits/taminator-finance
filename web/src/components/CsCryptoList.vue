@@ -91,11 +91,11 @@ export default {
               {{ item.title }}
             </div>
             <div
-              v-if="!$isHiddenBalance && item.balanceRound !== undefined"
+              v-if="!$isHiddenBalance && (item.isSyncing || item.balanceRound !== undefined)"
               class="&__title"
-              :title="item.balanceRound"
+              :title="item.isSyncing ? '' : item.balanceRound"
             >
-              {{ item.balanceRound }}
+              {{ item.isSyncing ? '...' : item.balanceRound }}
             </div>
           </div>
           <div class="&__subtitle-container">

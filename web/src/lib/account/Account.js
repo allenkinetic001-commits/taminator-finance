@@ -99,6 +99,9 @@ export default class Account extends EventEmitter {
   #mecto;
   #cryptoDB;
   #wallets = new WalletManager();
+  #loadingWallets = new Map();
+  #syncedWallets = new WeakSet();
+  #attemptedSync = new WeakSet();
   #deviceSeed;
   #biometry;
   #hardware;
@@ -182,7 +185,7 @@ export default class Account extends EventEmitter {
 
   get user() {
     if (this.#details) {
-      const user = this.#details.get('userInfo');
+      const user = this.#details.get('userInfo') || { username: '', email: '' };
       let avatar;
       if (user.email) {
         const hash = hex.encode(sha256(user.email.trim().toLowerCase()));
@@ -310,7 +313,8 @@ export default class Account extends EventEmitter {
     this.#clientStorage.setDetailsKey(detailsKey);
 
     await this.#init();
-    await this.#initWalletsFromDetails(walletSeed);
+    await this.#initWalletsFromDetails(walletSeed, { emitUpdate: false });
+    await this.#refreshInitializedWallets();
   }
 
   async open(deviceSeed) {
@@ -319,7 +323,73 @@ export default class Account extends EventEmitter {
       this.#cards.seed = this.getSeed('cardholder', deviceSeed);
     }
     await this.#init();
-    await this.#initWalletsFromDetails();
+    await this.#initWalletsFromDetails(undefined, { emitUpdate: false });
+    await this.#refreshInitializedWallets();
+  }
+
+  isWalletSyncing(wallet) {
+    if (!wallet || wallet.state === CsWallet.STATE_NEED_INITIALIZATION) return false;
+    if (wallet.state === CsWallet.STATE_LOADED || this.#syncedWallets.has(wallet)) return false;
+    if (this.#loadingWallets.has(wallet) || !this.#attemptedSync.has(wallet)) return true;
+    return false;
+  }
+
+  async loadWallet(wallet, { cleanup = false, silent = false, emitUpdate = true } = {}) {
+    if (!wallet) return;
+    if (this.#loadingWallets.has(wallet)) {
+      return this.#loadingWallets.get(wallet);
+    }
+    const task = (async () => {
+      try {
+        if (cleanup) {
+          await wallet.cleanup();
+        }
+        await wallet.load();
+        this.#syncedWallets.add(wallet);
+        if (emitUpdate) {
+          this.emit('update');
+        }
+      } catch (err) {
+        console.error(err);
+        if (silent && wallet.state === CsWallet.STATE_ERROR) {
+          wallet.state = CsWallet.STATE_INITIALIZED;
+        }
+      } finally {
+        this.#attemptedSync.add(wallet);
+        this.#loadingWallets.delete(wallet);
+      }
+    })();
+    this.#loadingWallets.set(wallet, task);
+    return task;
+  }
+
+  async #refreshInitializedWallets({ timeoutMs = 8000 } = {}) {
+    const wallets = this.#wallets.list().filter((wallet) => wallet.state === CsWallet.STATE_INITIALIZED);
+    if (!wallets.length) {
+      this.emit('update');
+      return;
+    }
+    let timedOut = false;
+    const all = Promise.allSettled(
+      wallets.map(async (wallet) => {
+        await this.loadWallet(wallet, { silent: true, emitUpdate: false });
+        if (timedOut) {
+          this.emit('update');
+        }
+      })
+    );
+    let timer;
+    await Promise.race([
+      all,
+      new Promise((resolve) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          resolve();
+        }, timeoutMs);
+      }),
+    ]);
+    clearTimeout(timer);
+    this.emit('update');
   }
 
   async #init() {
@@ -331,13 +401,34 @@ export default class Account extends EventEmitter {
       cryptoDB: this.#cryptoDB,
     });
     await this.#details.init();
+    const detailsKey = this.#clientStorage.getDetailsKey();
+    const serverUserInfo = this.#details.get('userInfo') || { username: '', email: '' };
+    const localUserInfo = this.#clientStorage.getUserInfo(detailsKey);
+    if (!serverUserInfo.username && localUserInfo?.username) {
+      this.#details.set('userInfo', {
+        username: localUserInfo.username,
+        email: serverUserInfo.email || localUserInfo.email || '',
+      });
+      this.request({
+        url: '/api/v4/username',
+        method: 'put',
+        data: { username: localUserInfo.username },
+        seed: 'device',
+      }).catch(() => {});
+    } else if (serverUserInfo.username || serverUserInfo.email) {
+      this.#clientStorage.setUserInfo(serverUserInfo, detailsKey);
+    }
     this.emit('update', 'user');
     this.emit('update', 'language');
     this.emit('update', 'currency');
     this.emit('update', 'theme');
     this.emit('update', 'isHiddenBalance');
 
-    await this.#initMarket();
+    try {
+      await this.#initMarket();
+    } catch (err) {
+      console.error(err);
+    }
     this.#exchanges = new Exchanges({
       request: this.request,
       account: this,
@@ -347,7 +438,11 @@ export default class Account extends EventEmitter {
     } catch (err) {
       console.error(err);
     }
-    await this.#cards.init();
+    try {
+      await this.#cards.init();
+    } catch (err) {
+      console.error(err);
+    }
     this.#dummy = hex.encode(this.#clientStorage.getDetailsKey())
       === import.meta.env.VITE_DUMMY_ACCOUNT;
 
@@ -369,14 +464,24 @@ export default class Account extends EventEmitter {
     }
   }
 
-  async #initWalletsFromDetails(walletSeed = undefined) {
+  async #initWalletsFromDetails(walletSeed = undefined, { emitUpdate = true } = {}) {
     const cryptos = this.#details.getSupportedCryptos();
     const walletStorages = await WalletStorage.initMany(this, cryptos);
+    let recoverySeedPromise;
+    const getRecoveryWalletSeed = () => {
+      if (this.settings.get('1faWallet') || this.settings.get('hasAuthenticators')) {
+        return Promise.resolve(undefined);
+      }
+      if (!recoverySeedPromise) {
+        recoverySeedPromise = this.getNormalSecurityWalletSeed().catch(() => undefined);
+      }
+      return recoverySeedPromise;
+    };
     const wallets = await Promise.all(cryptos.map(async (crypto) => {
       const wallet = await this.#createWallet({
         crypto,
         walletStorage: walletStorages[crypto._id],
-      }, walletSeed);
+      }, walletSeed, { getRecoveryWalletSeed });
       // save public key only for coins
       if (crypto.type === 'coin') {
         if (wallet.state === CsWallet.STATE_INITIALIZED) {
@@ -391,11 +496,17 @@ export default class Account extends EventEmitter {
     }));
     this.#wallets.setMany(wallets);
 
-    await this.#details.save();
-    this.emit('update');
+    try {
+      await this.#details.save();
+    } catch (err) {
+      console.error(err);
+    }
+    if (emitUpdate) {
+      this.emit('update');
+    }
   }
 
-  async #createWallet({ crypto, walletStorage, settings }, walletSeed) {
+  async #createWallet({ crypto, walletStorage, settings }, walletSeed, { getRecoveryWalletSeed } = {}) {
     const Wallet = await loadWalletModule(crypto.platform);
     const platform = this.#cryptoDB.platform(crypto.platform);
     const options = this.#getWalletOptions(crypto, platform, walletStorage, settings);
@@ -403,7 +514,23 @@ export default class Account extends EventEmitter {
     if (walletSeed) {
       await wallet.create(walletSeed);
     } else if (this.#clientStorage.hasPublicKey(crypto.platform)) {
-      await wallet.open(this.#clientStorage.getPublicKey(crypto.platform, this.#deviceSeed));
+      try {
+        await wallet.open(this.#clientStorage.getPublicKey(crypto.platform, this.#deviceSeed));
+      } catch (err) {
+        console.warn('Resetting incompatible wallet public key:', crypto.platform, err?.message || err);
+        this.#clientStorage.unsetPublicKey(crypto.platform);
+        wallet.settings = { ...wallet.defaultSettings };
+        const recoveredSeed = getRecoveryWalletSeed ? await getRecoveryWalletSeed() : undefined;
+        if (recoveredSeed) {
+          try {
+            await wallet.create(recoveredSeed);
+          } catch {
+            wallet.state = CsWallet.STATE_NEED_INITIALIZATION;
+          }
+        } else {
+          wallet.state = CsWallet.STATE_NEED_INITIALIZATION;
+        }
+      }
     } else {
       wallet.state = CsWallet.STATE_NEED_INITIALIZATION;
     }
@@ -537,6 +664,10 @@ export default class Account extends EventEmitter {
     await this.#addWallet(crypto, walletSeed);
     await this.#initMarket();
     await this.#details.save();
+    const addedWallet = this.wallet(crypto._id);
+    if (addedWallet && addedWallet.state === CsWallet.STATE_INITIALIZED) {
+      await this.loadWallet(addedWallet, { silent: true, emitUpdate: false });
+    }
     this.emit('update');
   }
 
@@ -547,7 +678,7 @@ export default class Account extends EventEmitter {
     }
     await this.#initMarket();
     await this.#details.save();
-    this.emit('update');
+    await this.#refreshInitializedWallets();
   }
 
   /**
@@ -639,7 +770,7 @@ export default class Account extends EventEmitter {
     for (const wallet of wallets) {
       await this.initWallet(wallet, walletSeed);
     }
-    this.emit('update');
+    await this.#refreshInitializedWallets();
   }
 
   async updatePlatformSettings(wallet, settings, walletSeed) {
@@ -671,6 +802,19 @@ export default class Account extends EventEmitter {
       seed: 'device',
     });
     return data.username;
+  }
+
+  async updateUserInfo({ username, email = '' }) {
+    const savedUsername = await this.updateUsername(username);
+    const userInfo = {
+      username: savedUsername,
+      email,
+    };
+    this.#details.set('userInfo', userInfo);
+    await this.#details.save();
+    this.#clientStorage.setUserInfo(userInfo, this.#clientStorage.getDetailsKey());
+    this.emit('update', 'user');
+    return userInfo;
   }
 
   // binded to this

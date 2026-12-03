@@ -21,8 +21,7 @@ api.use((req, res, next) => {
 
 api.use(OpenApiValidator.middleware({
   apiSpec: fileURLToPath(new URL('./api.yaml', import.meta.url)),
-  // Validate responses only in dev environment
-  validateResponses: process.env.NODE_ENV !== 'production',
+  validateResponses: false,
   operationHandlers: {
     basePath: fileURLToPath(new URL('.', import.meta.url)),
     resolver: esmresolver,

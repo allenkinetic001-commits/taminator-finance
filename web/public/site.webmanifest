@@ -2,42 +2,22 @@
   "name": "Taminator",
   "short_name": "Taminator",
   "description": "Taminator works with any ERC20 / BEP20 / ARC20 / TRC20 tokens and supports the most popular cryptocurrencies — Bitcoin, Bitcoin Cash, Ethereum, Litecoin, XRP, Stellar, Dogecoin, Dash, Monero, Cardano, Solana and Binance Smart Chain.",
-  "start_url": "https://coin.space/wallet/",
+  "start_url": "/",
   "icons": [
     {
-      "src": "android-chrome-192x192.png",
+      "src": "android-chrome-192x192.png?v=2",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "android-chrome-512x512.png",
+      "src": "android-chrome-512x512.png?v=2",
       "sizes": "512x512",
       "type": "image/png"
     }
   ],
   "theme_color": "#0066FF",
-  "background_color": "#FFFFFF",
+  "background_color": "#051338",
   "display": "standalone",
-  "prefer_related_applications": true,
-  "related_applications": [
-    {
-      "platform": "play",
-      "url": "https://play.google.com/store/apps/details?id=com.coinspace.app",
-      "id": "com.coinspace.app"
-    }, {
-      "platform": "itunes",
-      "url": "https://apps.apple.com/us/app/coinspace-bitcoin-wallet/id980719434"
-    }, {
-      "platform": "windows",
-      "url": "https://apps.microsoft.com/store/detail/coin-wallet/9NBLGGH5PXJQ"
-    }, {
-      "platform": "linux",
-      "url": "https://snapcraft.io/coin"
-    }, {
-      "platform": "macos",
-      "url": "https://apps.apple.com/us/app/coinspace-bitcoin-wallet/id980719434"
-    }
-  ],
   "protocol_handlers": [
     {
       "protocol": "web+bitcoincash",

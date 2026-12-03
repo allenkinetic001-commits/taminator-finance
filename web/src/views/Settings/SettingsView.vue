@@ -63,7 +63,11 @@ export default {
         ...this.$account.details.get('systemInfo'),
         preferredCurrency: value,
       });
-      await this.$account.details.save();
+      try {
+        await this.$account.details.save();
+      } catch (err) {
+        console.error(err);
+      }
       this.$account.emit('update', 'currency');
       this.$account.emit('update');
     },
@@ -75,7 +79,11 @@ export default {
         ...this.$account.details.get('systemInfo'),
         language: value,
       });
-      await this.$account.details.save();
+      try {
+        await this.$account.details.save();
+      } catch (err) {
+        console.error(err);
+      }
       this.$account.emit('update', 'language');
     },
     async theme(value, oldValue) {
@@ -86,7 +94,11 @@ export default {
         ...this.$account.details.get('systemInfo'),
         theme: value,
       });
-      await this.$account.details.save();
+      try {
+        await this.$account.details.save();
+      } catch (err) {
+        console.error(err);
+      }
       this.$account.emit('update', 'theme');
     },
   },

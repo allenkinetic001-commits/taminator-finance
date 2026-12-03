@@ -28,6 +28,48 @@ export default {
     },
   },
   emits: ['click'],
+  data() {
+    return {
+      rippleActive: false,
+      rippleStyle: {},
+    };
+  },
+  computed: {
+    showProcessingText() {
+      return !this.small && !this.$slots.circle && (this.type === 'primary' || this.type === 'secondary');
+    },
+  },
+  beforeUnmount() {
+    if (this._rippleTimer) {
+      clearTimeout(this._rippleTimer);
+      this._rippleTimer = null;
+    }
+  },
+  methods: {
+    handlePointerDown(event) {
+      if (this.isLoading || this.disabled) return;
+      if (typeof document === 'undefined' || !document.documentElement.classList.contains('cyberpunk-active')) {
+        return;
+      }
+      const rect = this.$el?.getBoundingClientRect?.();
+      if (!rect) return;
+      const x = event.clientX ? event.clientX - rect.left : rect.width / 2;
+      const y = event.clientY ? event.clientY - rect.top : rect.height / 2;
+      this.rippleStyle = {
+        '--ripple-x': `${x}px`,
+        '--ripple-y': `${y}px`,
+      };
+      this.rippleActive = false;
+      requestAnimationFrame(() => {
+        this.rippleActive = true;
+      });
+      if (this._rippleTimer) clearTimeout(this._rippleTimer);
+      this._rippleTimer = setTimeout(() => {
+        this.rippleActive = false;
+        this._rippleTimer = null;
+      }, 450);
+    },
+  },
 };
 </script>
 
@@ -39,14 +81,26 @@ export default {
       [`&--${type}`]: type,
       '&--small': small,
       '&--loading': isLoading,
+      '&--rippling': rippleActive,
     }"
+    :style="rippleStyle"
     :disabled="disabled"
+    @pointerdown="handlePointerDown"
     @click="!isLoading && !disabled && $emit('click')"
   >
-    <CsLoader
-      v-if="isLoading"
-      :type="type"
+    <span
+      class="&__ripple"
+      aria-hidden="true"
     />
+    <template v-if="isLoading">
+      <span
+        v-if="showProcessingText"
+        class="&__processing"
+      >
+        PROCESSING...
+      </span>
+      <CsLoader :type="type" />
+    </template>
     <template v-else>
       <div
         v-if="$slots.circle"
@@ -96,6 +150,11 @@ export default {
   .#{ $filename } {
     $self: &;
 
+    &__ripple,
+    &__processing {
+      display: none;
+    }
+
     &:disabled {
       pointer-events: none;
     }
@@ -133,6 +192,16 @@ export default {
 
       &:active {
         background-color: var(--color-primary-brand-d-15);
+      }
+
+      svg {
+        [stroke] {
+          stroke: var(--color-primary-button-text);
+        }
+
+        [fill] {
+          fill: var(--color-primary-button-text);
+        }
       }
     }
 

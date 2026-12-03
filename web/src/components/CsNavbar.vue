@@ -1,11 +1,13 @@
 <script>
 import CsNavbarButton from './CsNavbarButton.vue';
+import CsCyberpunkToggle from './CsCyberpunkToggle.vue';
 
 import ArrowLeftIcon from '../assets/svg/arrowLeft.svg';
 
 export default {
   components: {
     CsNavbarButton,
+    CsCyberpunkToggle,
     ArrowLeftIcon,
   },
   props: {
@@ -57,7 +59,8 @@ export default {
         {{ description }}
       </div>
     </div>
-    <div class="&__action">
+    <div class="&__action &__action--right">
+      <CsCyberpunkToggle class="&__toggle" />
       <slot name="right" />
     </div>
   </div>
@@ -78,6 +81,22 @@ export default {
       flex-shrink: 0;
       align-items: center;
       justify-content: center;
+
+      &--right {
+        flex-basis: auto;
+        min-width: var(--spacing-5xl);
+        gap: var(--spacing-xs);
+        padding-inline-end: var(--spacing-sm);
+        justify-content: flex-end;
+      }
+    }
+
+    &__toggle {
+      .app-layout__content & {
+        @include breakpoint(lg) {
+          display: none;
+        }
+      }
     }
 
     &__content {

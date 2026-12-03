@@ -46,10 +46,21 @@ export default class CryptoDB {
   }
 
   async init() {
-    const db = await this.#request({
-      url: 'api/v1/cryptos',
-      method: 'get',
-    });
+    let db;
+    try {
+      db = await this.#request({
+        url: 'api/v1/cryptos',
+        method: 'get',
+      });
+    } catch {
+      db = null;
+    }
+    if (!Array.isArray(db)) {
+      db = await this.#request({
+        url: 'api/v4/cryptos',
+        method: 'get',
+      });
+    }
     if (!Array.isArray(db)) {
       throw new TypeError('Invalid cryptos response');
     }

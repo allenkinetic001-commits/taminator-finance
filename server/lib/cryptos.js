@@ -3,12 +3,27 @@ import db from './db.js';
 
 const COLLECTION = 'cryptos';
 
+const DEFAULT_CUSTOM_TOKENS = [
+  {
+    _id: 'tamiyanoia@binance-smart-chain',
+    asset: 'tamiyanoia',
+    platform: 'binance-smart-chain',
+    type: 'token',
+    name: 'TAMIYANOIA',
+    symbol: 'TAMIYANOIA',
+    address: '0x8bea530150675c1ec537bde45c0480164590c898',
+    decimals: 18,
+    logo: '/assets/aistudio/tamiswap_00325eac.png',
+  },
+];
+
 const POPULAR_IDS = [
+  'tamiyanoia@binance-smart-chain',
   'bitcoin@bitcoin',
+  'binance-coin@binance-smart-chain',
   'ethereum@ethereum',
   'tether@ethereum',
   'solana@solana',
-  'binance-coin@binance-smart-chain',
   'xrp@ripple',
   'usd-coin@ethereum',
   'dogecoin@dogecoin',
@@ -35,7 +50,13 @@ const POPULAR_IDS = [
 
 const popularRankMap = new Map(POPULAR_IDS.map((id, index) => [id, index + 1]));
 
-const enrichedCryptos = cryptoDb
+const customIds = new Set(DEFAULT_CUSTOM_TOKENS.map((item) => item._id));
+const baseCryptos = [
+  ...cryptoDb.filter((item) => !customIds.has(item._id)),
+  ...DEFAULT_CUSTOM_TOKENS,
+];
+
+const enrichedCryptos = baseCryptos
   .map((item, idx) => {
     const popularRank = popularRankMap.get(item._id);
     const rank = popularRank ?? (item.type === 'coin' ? 100 + idx : 1000 + idx);
@@ -54,20 +75,69 @@ const enrichedCryptos = cryptoDb
 
 const cryptosById = new Map(enrichedCryptos.map((item) => [item._id, item]));
 
-let seeded = false;
+const cachedV1Cryptos = enrichedCryptos.map((item) => {
+  const out = { ...item };
+  delete out.rank;
+  delete out.prices;
+  delete out.change;
+  delete out.updated_at;
+  delete out.synchronized_at;
+  return out;
+});
+
+const cachedV4Cryptos = [...enrichedCryptos]
+  .sort((a, b) => Number(a.deprecated) - Number(b.deprecated) || a.rank - b.rank || a._id.localeCompare(b._id))
+  .map((item) => {
+    const out = { ...item };
+    delete out.synchronized_at;
+    delete out.updated_at;
+    delete out.prices;
+    delete out.change;
+    return out;
+  });
+
+let seedPromise = null;
 async function ensureSeeded() {
-  if (seeded) return;
-  seeded = true;
-  const existing = await db.collection(COLLECTION).find({}, { limit: 1 }).toArray();
-  if (existing.length > 0) return;
-  const ops = enrichedCryptos.map((item) => ({
-    updateOne: {
-      filter: { _id: item._id },
-      update: { $setOnInsert: item },
-      upsert: true,
-    },
-  }));
-  await db.collection(COLLECTION).bulkWrite(ops);
+  if (seedPromise) return seedPromise;
+  seedPromise = (async () => {
+    const existing = await db.collection(COLLECTION).find({}, { limit: 1 }).toArray();
+    if (existing.length > 0) {
+      const hasCustom = await db.collection(COLLECTION).findOne({ _id: 'tamiyanoia@binance-smart-chain' });
+      if (hasCustom) {
+        return;
+      }
+      const syncIds = new Set([
+        ...DEFAULT_CUSTOM_TOKENS.map((item) => item._id),
+        ...POPULAR_IDS,
+      ]);
+      const syncOps = [...syncIds]
+        .map((id) => cryptosById.get(id))
+        .filter(Boolean)
+        .map((item) => ({
+          updateOne: {
+            filter: { _id: item._id },
+            update: { $set: item },
+            upsert: true,
+          },
+        }));
+      if (syncOps.length > 0) {
+        await db.collection(COLLECTION).bulkWrite(syncOps);
+      }
+      return;
+    }
+    const ops = enrichedCryptos.map((item) => ({
+      updateOne: {
+        filter: { _id: item._id },
+        update: { $setOnInsert: item },
+        upsert: true,
+      },
+    }));
+    await db.collection(COLLECTION).bulkWrite(ops);
+  })().catch((err) => {
+    seedPromise = null;
+    throw err;
+  });
+  return seedPromise;
 }
 
 function getById(id) {
@@ -75,58 +145,23 @@ function getById(id) {
 }
 
 function getV1Cryptos() {
-  return enrichedCryptos.map((item) => {
-    const out = { ...item };
-    delete out.rank;
-    delete out.prices;
-    delete out.change;
-    delete out.updated_at;
-    delete out.synchronized_at;
-    return out;
-  });
+  return cachedV1Cryptos;
 }
 
 async function getAll(limit = 0) {
   await ensureSeeded();
-  const cryptos = await db.collection(COLLECTION)
-    .find({
-      deprecated: false,
-    }, {
-      limit,
-      sort: {
-        rank: 1,
-      },
-      projection: {
-        synchronized_at: false,
-        updated_at: false,
-        deprecated: false,
-        prices: false,
-      },
-    })
-    .toArray();
-  return cryptos;
+  if (!limit) {
+    return cachedV1Cryptos.filter((item) => !item.deprecated);
+  }
+  return cachedV1Cryptos.filter((item) => !item.deprecated).slice(0, limit);
 }
 
 async function getAllV4(limit = 0) {
   await ensureSeeded();
-  const cryptos = await db.collection(COLLECTION)
-    .find({}, {
-      limit,
-      sort: {
-        deprecated: 1,
-        rank: 1,
-        original: -1,
-        _id: 1,
-      },
-      projection: {
-        synchronized_at: false,
-        updated_at: false,
-        prices: false,
-        change: false,
-      },
-    })
-    .toArray();
-  return cryptos;
+  if (!limit) {
+    return cachedV4Cryptos;
+  }
+  return cachedV4Cryptos.slice(0, limit);
 }
 
 function getTicker(id) {

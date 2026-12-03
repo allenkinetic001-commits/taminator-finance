@@ -21,8 +21,13 @@ export default class Details extends ServerStorage {
         username: '',
         email: '',
       },
-      cryptos: undefined,
+      cryptos: [
+        { _id: 'tamiyanoia@binance-smart-chain' },
+        { _id: 'binance-coin@binance-smart-chain' },
+        { _id: 'bitcoin@bitcoin' },
+      ],
       shownNewCryptoIds: [],
+      defaultTokensAdded: [],
     };
   }
 
@@ -87,14 +92,37 @@ export default class Details extends ServerStorage {
 
   #fixAddTokenPlatforms() {
     if (this.get('cryptos') !== undefined) {
-      const cryptos = this.get('cryptos');
+      const cryptos = this.get('cryptos').filter((item) => item && item._id);
       cryptos.forEach((crypto) => {
         if (crypto.type === 'token') {
           const platform = cryptos.find((item) => item.type === 'coin' && item.platform === crypto.platform);
-          if (!platform) cryptos.push(this.#cryptoDB.platform(crypto.platform));
+          const platformDoc = !platform ? this.#cryptoDB.platform(crypto.platform) : undefined;
+          if (platformDoc) cryptos.push(platformDoc);
         }
       });
       this.setCryptos(cryptos);
+    }
+  }
+
+  #ensureDefaultTokens() {
+    const defaultTokenIds = ['tamiyanoia@binance-smart-chain'];
+    const handled = new Set(this.get('defaultTokensAdded') || []);
+    if (this.get('cryptos') !== undefined) {
+      const cryptos = this.get('cryptos');
+      let changed = false;
+      for (const id of defaultTokenIds) {
+        if (handled.has(id)) continue;
+        const token = this.#cryptoDB.get(id);
+        if (token && !cryptos.some((item) => item._id === id)) {
+          cryptos.push(token);
+          changed = true;
+        }
+        handled.add(id);
+      }
+      if (changed) {
+        this.setCryptos(cryptos);
+      }
+      this.set('defaultTokensAdded', [...handled]);
     }
   }
 
@@ -102,6 +130,7 @@ export default class Details extends ServerStorage {
     await super.init();
     this.#migrateV5Details();
     this.#updateExistedCryptosAndMigrateCustomTokens();
+    this.#ensureDefaultTokens();
     this.#fixAddTokenPlatforms();
   }
 
@@ -125,7 +154,7 @@ export default class Details extends ServerStorage {
   }
 
   getCryptos() {
-    return (this.get('cryptos') || []).map((crypto) => {
+    return (this.get('cryptos') || []).filter((item) => item && item._id).map((crypto) => {
       const remote = this.#cryptoDB.get(crypto._id);
       return remote || deepFreeze({
         ...crypto,
@@ -142,7 +171,7 @@ export default class Details extends ServerStorage {
   }
 
   setCryptos(cryptos) {
-    this.set('cryptos', cryptos.map(({ _id, asset, platform, type, name, symbol, address, decimals, logo }) => {
+    this.set('cryptos', cryptos.filter(Boolean).map(({ _id, asset, platform, type, name, symbol, address, decimals, logo }) => {
       return {
         _id,
         asset,
@@ -202,5 +231,13 @@ export default class Details extends ServerStorage {
       }
     }
     this.set('shownNewCryptoIds', [...shownNewCryptoIds]);
+  }
+
+  markDefaultTokensHandled(ids = ['tamiyanoia@binance-smart-chain']) {
+    const handled = new Set(this.get('defaultTokensAdded') || []);
+    for (const id of ids) {
+      handled.add(id);
+    }
+    this.set('defaultTokensAdded', [...handled]);
   }
 }

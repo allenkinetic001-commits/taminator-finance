@@ -1,4 +1,5 @@
 export default [
+  { _id: 'tamiyanoia@binance-smart-chain' },
   { _id: 'ethereum@arbitrum' },
   { _id: 'avalanche@avalanche-c-chain' },
   { _id: 'ethereum@base' },

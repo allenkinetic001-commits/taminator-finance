@@ -2,10 +2,10 @@
   color-scheme: light;
 
   /* colors */
-  --color-primary-brand: #0066ff;
-  --color-primary-brand-d-5: #005ce6;
-  --color-primary-brand-d-10: #0052cc;
-  --color-primary-brand-d-15: #0047b3;
+  --color-primary-brand: #0057ff;
+  --color-primary-brand-d-5: #004be0;
+  --color-primary-brand-d-10: #0040c2;
+  --color-primary-brand-d-15: #0035a3;
   --color-primary-button-text: #fff;
   --color-background-brand: #fff;
   --color-white: #fff;
@@ -47,13 +47,13 @@
 [data-theme="dark"] {
   color-scheme: light;
 
-  --color-primary: #0056d6;
-  --color-primary-d-10: #004bbf;
-  --color-primary-d-15: #0044ad;
-  --color-primary-d-25: #00388f;
-  --color-primary-light: #ebf3ff;
-  --color-primary-light-d-5: #dbe9ff;
-  --color-primary-light-d-7: #d1e3ff;
+  --color-primary: #0057ff;
+  --color-primary-d-10: #0040c2;
+  --color-primary-d-15: #0035a3;
+  --color-primary-d-25: #002370;
+  --color-primary-light: #e8f1ff;
+  --color-primary-light-d-5: #d6e6ff;
+  --color-primary-light-d-7: #c2daff;
   --color-secondary: #5c6b7a;
   --color-secondary-light: #f3f6fa;
   --color-secondary-light-d-5: #e6ecf5;

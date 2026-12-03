@@ -194,7 +194,11 @@ export default class ClientStorage {
    */
 
   isHiddenBalance() {
-    return !!this.#getItem('_cs_hidden_balance', { type: OBJECT });
+    try {
+      return !!this.#getItem('_cs_hidden_balance', { type: OBJECT });
+    } catch {
+      return false;
+    }
   }
 
   toggleHiddenBalance() {
@@ -206,7 +210,11 @@ export default class ClientStorage {
    */
 
   isOnion() {
-    return !!this.#getItem('_cs_onion', { type: OBJECT });
+    try {
+      return !!this.#getItem('_cs_onion', { type: OBJECT });
+    } catch {
+      return false;
+    }
   }
 
   toggleOnion() {
@@ -223,6 +231,27 @@ export default class ClientStorage {
 
   setTheme(theme) {
     this.#setItem('_cs_theme', theme);
+  }
+
+  /**
+   * Encrypted user info backup
+   */
+
+  hasUserInfo() {
+    return this.#hasItem('_cs_user_info');
+  }
+
+  getUserInfo(token) {
+    if (!this.hasUserInfo()) return undefined;
+    try {
+      return this.#getItem('_cs_user_info', { type: OBJECT, token });
+    } catch {
+      return undefined;
+    }
+  }
+
+  setUserInfo(userInfo, token) {
+    this.#setItem('_cs_user_info', userInfo, { type: OBJECT, token });
   }
 
 

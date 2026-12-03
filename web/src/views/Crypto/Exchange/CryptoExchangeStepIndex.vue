@@ -63,7 +63,7 @@ export default {
       pricePlatform: await this.$account.market.getPrice(this.$wallet.platform._id, this.$currency),
       priceUSD: this.$wallet.isCsFeeSupported ?
         await this.$account.market.getPrice(this.$wallet.crypto._id, 'USD') : undefined,
-      provider: this.storage.provider || 'changelly',
+      provider: this.storage.provider || 'direct',
     });
     this.isLoading = false;
   },
@@ -80,14 +80,10 @@ export default {
       }
       return cryptoToFiat(this.estimation.result, this.priceTo);
     },
-    providerInfo() {
-      return this.storage.provider
-        ? this.$account.exchanges.getProviderInfo(this.storage.provider)
-        : {};
-    },
     estimation() {
-      if (this.storage.provider && this.storage.estimations) {
-        return this.storage.estimations.find((item) => item.provider === this.storage.provider);
+      if (this.storage.estimations?.length) {
+        return this.storage.estimations.find((item) => item.provider === this.storage.provider)
+          || this.storage.estimations[0];
       }
     },
   },
@@ -109,9 +105,24 @@ export default {
     clean() {
       this.updateStorage({
         estimations: [],
-        provider: 'changelly',
+        estimation: undefined,
+        provider: 'direct',
       });
       this.errors = {};
+    },
+    getEstimateGasLimit() {
+      if (!this.$wallet.isGasLimitSupported) return undefined;
+      if (this.estimation?.gas) {
+        try {
+          return BigInt(this.estimation.gas);
+        } catch {
+          // fallback
+        }
+      }
+      if (this.to && this.$wallet.gasLimitSmartContract) {
+        return this.$wallet.gasLimitSmartContract;
+      }
+      return this.$wallet.gasLimit;
     },
     async estimate() {
       if (!this.to || this.amount === undefined || this.amount.value === 0n) {
@@ -129,7 +140,6 @@ export default {
           address: this.$wallet.dummyExchangeDepositAddress,
           // use default fee rate
           feeRate: this.$wallet.isFeeRatesSupported ? CsWallet.FEE_RATE_DEFAULT : undefined,
-          // use default gas limit
           gasLimit: this.$wallet.isGasLimitSupported ? this.$wallet.gasLimit : undefined,
           amount: this.amount,
           price: this.storage.priceUSD,
@@ -138,9 +148,13 @@ export default {
           from: this.$wallet.crypto._id,
           to: this.to.crypto._id,
           amount: this.amount,
+          fromCrypto: this.$wallet.crypto,
+          toCrypto: this.to.crypto,
+          fromAddress: this.$wallet.address,
         });
         this.updateStorage({
           estimations,
+          estimation: estimations[0],
           provider: estimations[0].provider,
         });
       } catch (err) {
@@ -169,7 +183,7 @@ export default {
         const fee = await this.$wallet.estimateTransactionFee({
           address: this.$wallet.dummyExchangeDepositAddress,
           feeRate: this.$wallet.isFeeRatesSupported ? CsWallet.FEE_RATE_DEFAULT : undefined,
-          gasLimit: this.$wallet.isGasLimitSupported ? this.$wallet.gasLimit : undefined,
+          gasLimit: this.getEstimateGasLimit(),
           amount,
           price: this.storage.priceUSD,
         });
@@ -177,6 +191,7 @@ export default {
           exchange: true,
           amount,
           amountTo: this.estimation.result,
+          estimation: this.estimation,
           address: (this.to.crypto.supported && this.$account.wallet(this.to.crypto._id))
             ? 'your wallet' : undefined,
           priceTo: this.priceTo,
@@ -196,7 +211,7 @@ export default {
         this.amount = await this.$wallet.estimateMaxAmount({
           address: this.$wallet.dummyExchangeDepositAddress,
           feeRate: this.$wallet.isFeeRatesSupported ? CsWallet.FEE_RATE_DEFAULT : undefined,
-          gasLimit: this.$wallet.gasLimit,
+          gasLimit: this.getEstimateGasLimit(),
           price: this.storage.priceUSD,
         });
       } catch (err) {
@@ -234,14 +249,8 @@ export default {
         });
         return;
       }
-      if (err instanceof ExchangeDisabledError) {
-        this.updateStorage({ provider: null });
-        this.errors['provider'] = this.$t('There are currently no providers available');
-        return;
-      }
-      if (err instanceof InternalExchangeError) {
-        this.updateStorage({ provider: null });
-        this.errors['provider'] = this.$t('There are currently no providers available');
+      if (err instanceof ExchangeDisabledError || err instanceof InternalExchangeError) {
+        this.errors['to'] = this.$t('This swap pair is currently unavailable');
         return;
       }
       if (err instanceof errors.MinimumReserveDestinationError) {
@@ -315,22 +324,6 @@ export default {
             :crypto="to.crypto"
             :platform="to.platform"
           />
-        </template>
-      </CsFormDropdown>
-      <CsFormDropdown
-        :label="$t('Provider')"
-        :error="errors['provider']"
-        :value="providerInfo.name"
-        :writable="storage.estimations?.length > 1"
-        @click="(storage.estimations?.length > 1 && next('provider'))"
-      >
-        <template #before>
-          <img
-            v-if="providerInfo.logo?.[$resolvedTheme]"
-            loading="lazy"
-            :src="providerInfo.logo[$resolvedTheme]"
-            :alt="providerInfo.name"
-          >
         </template>
       </CsFormDropdown>
       <div

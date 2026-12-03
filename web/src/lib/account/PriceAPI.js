@@ -30,24 +30,29 @@ export default class PriceAPI {
 
   async market(ids, currency) {
     if (ids.length === 0) return [];
-    return (await Promise.all(chunks(ids, 50).map((chunk) => {
-      return this.#request({
+    return (await Promise.all(chunks(ids, 50).map(async (chunk) => {
+      const res = await this.#request({
         url: 'api/v1/prices',
         params: {
           cryptoIds: chunk.join(),
           fiat: currency,
         },
       });
+      return Array.isArray(res) ? res : [];
     }))).flat();
   }
 
-  async chart(id, period, currency) {
-    return await this.#request({
+  async chart(id, period, currency, meta = {}) {
+    const res = await this.#request({
       url: `api/v1/chart/${id}`,
       params: {
         fiat: currency,
         days: periodToDays[period],
+        ...(meta.platform ? { platform: meta.platform } : {}),
+        ...(meta.address ? { address: meta.address } : {}),
+        ...(meta.symbol ? { symbol: meta.symbol } : {}),
       },
     });
+    return Array.isArray(res) ? res : [];
   }
 }

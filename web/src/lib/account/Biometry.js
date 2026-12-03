@@ -169,6 +169,9 @@ export default class Biometry {
       });
       return res.deviceToken;
     } catch (err) {
+      if (err?.status === 404 || err?.status === 410) {
+        throw err;
+      }
       console.error(err);
       return false;
     }
@@ -190,6 +193,9 @@ export default class Biometry {
       });
       return res;
     } catch (err) {
+      if (err?.status === 404 || err?.status === 410) {
+        throw err;
+      }
       console.error(err);
       return false;
     }

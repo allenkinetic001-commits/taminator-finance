@@ -29,12 +29,41 @@ export default {
       isStakingSupported: this.$wallet.isStakingSupported,
     };
   },
+  computed: {
+    isTamiSwapSupported() {
+      const cid = this.$wallet?.crypto?._id || '';
+      const platform = this.$wallet?.crypto?.platform || '';
+      return cid === 'tamiyanoia@binance-smart-chain' || platform === 'binance-smart-chain' || cid === 'binance-smart-chain@binance-smart-chain';
+    },
+  },
+  methods: {
+    openTamiSwap() {
+      this.$router.push({ name: 'browser', query: { url: 'https://tamiswap.finance/' } });
+    },
+  },
 };
 </script>
 
 <template>
   <CsListItems class="&">
     <template v-if="$walletState === $STATE_LOADED || $walletState === $STATE_LOADING">
+      <CsListItem
+        v-if="isTamiSwapSupported"
+        :disabled="$walletState === $STATE_LOADING"
+        title="Connect to TamiSwap"
+        description="Trade on TamiSwap DEX via Taminator Browser"
+        @click="openTamiSwap"
+      >
+        <template #before>
+          <div class="&__tamiswap-icon-wrap">
+            <img
+              src="/assets/aistudio/cyber_cat_transparent_5d1d5e79.png"
+              class="&__tamiswap-icon"
+              alt="Taminator"
+            />
+          </div>
+        </template>
+      </CsListItem>
       <CsListItem
         v-if="$showRampsAndExchangeAndStaking && isStakingSupported"
         :disabled="$walletState === $STATE_LOADING"
@@ -105,6 +134,25 @@ export default {
   .#{ $filename } {
     @include breakpoint(lg) {
       display: none;
+    }
+
+    &__tamiswap-icon-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 2rem;
+      height: 2rem;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0, 140, 255, 0.25) 0%, rgba(4, 16, 42, 0.95) 100%);
+      border: 1px solid rgba(0, 102, 255, 0.45);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    &__tamiswap-icon {
+      width: 1.5rem;
+      height: 1.5rem;
+      object-fit: contain;
     }
   }
 </style>

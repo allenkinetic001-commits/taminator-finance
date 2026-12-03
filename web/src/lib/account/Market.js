@@ -27,7 +27,7 @@ export default class Market {
 
   async init({ cryptos, currency }) {
     this.#cryptoIds = [...new Set(cryptos
-      .filter((crypto) => crypto.coingecko?.id)
+      .filter((crypto) => crypto.coingecko?.id || crypto.address)
       .map((crypto) => crypto._id)
     )];
     // cache market
@@ -43,7 +43,7 @@ export default class Market {
 
   async getMarket(id, currency) {
     const crypto = this.#cryptoDB.get(id);
-    if (!crypto || !crypto.coingecko?.id) return;
+    if (!crypto || (!crypto.coingecko?.id && !crypto.address)) return;
     if (!currencies.includes(currency)) return;
     if (!this.#cryptoIds.includes(crypto._id)) {
       this.#cryptoIds.push(crypto._id);
@@ -65,10 +65,14 @@ export default class Market {
 
   async getChartData(id, period, currency) {
     const crypto = this.#cryptoDB.get(id);
-    if (!crypto || !crypto.coingecko?.id) {
+    if (!crypto || (!crypto.coingecko?.id && !crypto.address)) {
       return [];
     }
-    const data = await this.#priceAPI.chart(crypto._id, period, currency);
+    const data = await this.#priceAPI.chart(crypto._id, period, currency, {
+      platform: crypto.platform,
+      address: crypto.address,
+      symbol: crypto.symbol,
+    });
     return data.map((item) => [(new Date(item.bucket)).getTime(), item.price]).reverse();
   }
 }

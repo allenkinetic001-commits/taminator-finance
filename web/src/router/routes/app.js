@@ -1,6 +1,7 @@
 import AppLayout from '../../layouts/AppLayout.vue';
 
 import BrowserView from '../../views/BrowserView.vue';
+import HistoryView from '../../views/HistoryView.vue';
 import HomeView from '../../views/HomeView.vue';
 
 import CryptoViewBuy from '../../views/Crypto/CryptoViewBuy.vue';
@@ -46,6 +47,10 @@ const app = [
       path: 'browser',
       name: 'browser',
       component: BrowserView,
+    }, {
+      path: 'history',
+      name: 'history',
+      component: HistoryView,
     }, {
       path: 'settings',
       children: [{

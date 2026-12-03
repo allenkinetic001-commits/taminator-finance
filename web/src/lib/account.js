@@ -30,6 +30,8 @@ export async function createAccount({ app, router }) {
     'toncoin@toncoin': '900',
   };
 
+  let updateVersion = 0;
+
   account.on('update', async (context) => {
     switch (context) {
       case 'currency':
@@ -52,15 +54,18 @@ export async function createAccount({ app, router }) {
         setSentryConnection();
         break;
       default: {
+        const currentVersion = ++updateVersion;
         const result = [];
         state.cryptos.value.forEach(({ crypto, balance }) => {
           const wallet = account.wallet(crypto._id);
-          if (wallet && wallet.balance.value !== balance.value) {
+          if (wallet && balance && wallet.balance.value !== balance.value) {
             account.setPlatformWalletsStateInitialized(wallet.crypto.platform, wallet);
           }
         });
         for (const wallet of account.wallets()) {
           const market = await account.market.getMarket(wallet.crypto._id, state.currency.value);
+          if (currentVersion !== updateVersion) return;
+          const isSyncing = account.isWalletSyncing(wallet);
           if (account.isDummy && dummyBalances[wallet.crypto._id]) {
             Object.defineProperty(wallet, 'balance', {
               get() {
@@ -70,23 +75,32 @@ export async function createAccount({ app, router }) {
               configurable: true,
             });
           }
+          const balance = isSyncing ? undefined : wallet.balance;
           result.push({
             crypto: wallet.crypto,
             platform: wallet.platform,
-            balance: wallet.balance,
-            balanceRound: market?.price ? roundCrypto(wallet.balance, market.price) : wallet.balance,
-            balanceFiat: market?.price ? Number(cryptoToFiat(wallet.balance, market.price)) : 0,
+            isSyncing,
+            balance,
+            balanceRound: isSyncing
+              ? undefined
+              : (market?.price ? roundCrypto(wallet.balance, market.price) : wallet.balance),
+            balanceFiat: isSyncing
+              ? 0
+              : (market?.price ? Number(cryptoToFiat(wallet.balance, market.price)) : 0),
             rank: wallet.crypto.meta?.rank || Infinity,
             title: wallet.crypto.symbol,
             subtitle: cryptoSubtitle(wallet),
             market,
           });
         }
+        if (currentVersion !== updateVersion) return;
         result.sort((a, b) => {
           if (a.balanceFiat > b.balanceFiat) return -1;
           if (a.balanceFiat < b.balanceFiat) return 1;
-          if (a.balance.value > b.balance.value) return -1;
-          if (a.balance.value < b.balance.value) return 1;
+          const aBalance = a.balance?.value ?? 0n;
+          const bBalance = b.balance?.value ?? 0n;
+          if (aBalance > bBalance) return -1;
+          if (aBalance < bBalance) return 1;
           if (a.rank < b.rank) return -1;
           if (a.rank > b.rank) return 1;
           if (a.crypto.original && !b.crypto.original) return -1;
